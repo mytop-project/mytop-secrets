@@ -45,3 +45,14 @@ interface SecretBackend { id; available(): Availability; cipher(alias): SecretCi
 | File backend | none | Encrypted file under the user's data dir with a key from the TPM or a prompt; only for sessions with no wallet (headless agent) |
 
 Open questions for the owner: whether a headless droidtop-agent may store secrets without a wallet; which backend wins when both Secret Service and KWallet answer.
+
+## Revision 2: Linux backend notes read from the Plasma 6.8.4 sources
+
+Evidence level: read from source only, nothing compiled or run.
+
+- **kwallet-pam** (`pam_kwallet.c`, `README.txt`): the module keys the wallet from the login password at the PAM `auth` stage (hashed with a salt kept in the wallet's data) and starts `kwalletd` at `open_session`, passing the key over a file descriptor and the session environment over a socket later. It builds against PAM and pkg-config only. The library never sees the password. The only thing a backend needs from it is that `kwalletd` is running and unlocked after login.
+- **ksshaskpass** (`src/main.cpp`, `src/prompt.cpp`): implements the `SSH_ASKPASS` convention, reading the prompt type from the `SSH_ASKPASS_PROMPT` environment variable and printing the secret on stdout; it asks for a passphrase with a Qt dialog. Its source has no KWallet calls in `main.cpp`. A remote-storage SFTP key prompt in `mytop-secrets` should follow the same convention (prompt kind in, secret out) so one prompt works for ssh and for the library.
+- **Session pairing with Carabiner**: the wallet needs the user session environment (`DBUS_SESSION_BUS_ADDRESS`, `WAYLAND_DISPLAY`) because `kwalletd` is a graphical app; the PAM README says that is why the environment is handed over after session start. A Carabiner-started session must run that step (`pam_kwallet_init`, `plasma-kwallet-pam.service.in`) or the wallet stays locked.
+- The KWin audit lists no dependency of the secret path on KWin, so no Carabiner gap is attached to this library.
+
+Not read: `kwalletd` itself (KDE Frameworks, not among the imported upstreams) and the Secret Service bridge it offers.
